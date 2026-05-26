@@ -1,0 +1,453 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Interactive Sales Dashboard</title>
+
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+  <style>
+    body {
+      transition: background 0.3s ease, color 0.3s ease;
+    }
+
+    .glass {
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
+    }
+  </style>
+</head>
+<body class="bg-gray-100 text-gray-900 min-h-screen">
+
+  <div class="max-w-7xl mx-auto p-4 md:p-6">
+
+    <!-- HEADER -->
+    <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 mb-6">
+      <div>
+        <h1 id="dashboardTitle" class="text-3xl font-bold">Sales Dashboard</h1>
+        <p id="dashboardSubtitle" class="text-sm opacity-70">
+          Interactive analytics with filters and charts
+        </p>
+      </div>
+
+      <div class="flex flex-wrap gap-3 items-center">
+
+        <button id="themeToggle"
+          class="px-4 py-2 rounded-2xl shadow bg-black text-white hover:opacity-90 transition">
+          🌙 Dark
+        </button>
+
+        <button id="langToggle"
+          class="px-4 py-2 rounded-2xl shadow bg-white border hover:bg-gray-100 transition">
+          ქართული
+        </button>
+
+        <label class="px-4 py-2 rounded-2xl shadow bg-indigo-600 text-white cursor-pointer hover:bg-indigo-700 transition">
+          <span id="uploadText">Upload Excel</span>
+          <input type="file" id="fileInput" accept=".xlsx,.xls" class="hidden" />
+        </label>
+      </div>
+    </div>
+
+    <!-- FILTERS -->
+    <div class="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
+
+      <div class="glass bg-white rounded-3xl p-4 shadow">
+        <label id="storeLabel" class="text-sm font-semibold block mb-2">Store</label>
+        <select id="storeFilter" class="w-full border rounded-xl p-2">
+          <option value="all">All</option>
+        </select>
+      </div>
+
+      <div class="glass bg-white rounded-3xl p-4 shadow">
+        <label id="deptLabel" class="text-sm font-semibold block mb-2">Department</label>
+        <select id="departmentFilter" class="w-full border rounded-xl p-2">
+          <option value="all">All</option>
+        </select>
+      </div>
+
+      <div class="glass bg-white rounded-3xl p-4 shadow">
+        <label id="sectionLabel" class="text-sm font-semibold block mb-2">Section</label>
+        <select id="sectionFilter" class="w-full border rounded-xl p-2">
+          <option value="all">All</option>
+        </select>
+      </div>
+
+      <div class="glass bg-white rounded-3xl p-4 shadow">
+        <label id="dateLabel" class="text-sm font-semibold block mb-2">Date Range</label>
+        <input id="dateFilter" type="date" class="w-full border rounded-xl p-2" />
+      </div>
+
+    </div>
+
+    <!-- KPI CARDS -->
+    <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+
+      <div class="glass bg-white rounded-3xl p-5 shadow">
+        <p id="salesText" class="text-sm opacity-70">Total Sales</p>
+        <h2 id="totalSales" class="text-3xl font-bold mt-2">0</h2>
+      </div>
+
+      <div class="glass bg-white rounded-3xl p-5 shadow">
+        <p id="storesText" class="text-sm opacity-70">Stores</p>
+        <h2 id="storeCount" class="text-3xl font-bold mt-2">0</h2>
+      </div>
+
+      <div class="glass bg-white rounded-3xl p-5 shadow">
+        <p id="avgText" class="text-sm opacity-70">Average Sale</p>
+        <h2 id="avgSale" class="text-3xl font-bold mt-2">0</h2>
+      </div>
+
+    </div>
+
+    <!-- CHARTS -->
+    <div class="grid grid-cols-1 xl:grid-cols-2 gap-6 mb-6">
+
+      <div class="glass bg-white rounded-3xl p-4 shadow">
+        <h3 id="storeChartTitle" class="font-bold mb-4 text-lg">Sales by Store</h3>
+        <canvas id="storeChart"></canvas>
+      </div>
+
+      <div class="glass bg-white rounded-3xl p-4 shadow">
+        <h3 id="deptChartTitle" class="font-bold mb-4 text-lg">Department Distribution</h3>
+        <canvas id="departmentChart"></canvas>
+      </div>
+
+    </div>
+
+    <div class="glass bg-white rounded-3xl p-4 shadow mb-6">
+      <h3 id="trendChartTitle" class="font-bold mb-4 text-lg">Sales Trend</h3>
+      <canvas id="trendChart"></canvas>
+    </div>
+
+    <!-- TABLE -->
+    <div class="glass bg-white rounded-3xl p-4 shadow overflow-auto">
+      <div class="flex justify-between items-center mb-4">
+        <h3 id="tableTitle" class="font-bold text-lg">Detailed Data</h3>
+      </div>
+
+      <table class="w-full text-sm">
+        <thead>
+          <tr class="border-b">
+            <th class="text-left p-2">Date</th>
+            <th class="text-left p-2">Store</th>
+            <th class="text-left p-2">Department</th>
+            <th class="text-left p-2">Section</th>
+            <th class="text-right p-2">Sale</th>
+          </tr>
+        </thead>
+        <tbody id="tableBody"></tbody>
+      </table>
+    </div>
+
+  </div>
+
+  <script>
+
+    const translations = {
+      en: {
+        title: 'Sales Dashboard',
+        subtitle: 'Interactive analytics with filters and charts',
+        upload: 'Upload Excel',
+        store: 'Store',
+        department: 'Department',
+        section: 'Section',
+        date: 'Date Range',
+        totalSales: 'Total Sales',
+        stores: 'Stores',
+        avg: 'Average Sale',
+        salesByStore: 'Sales by Store',
+        deptDistribution: 'Department Distribution',
+        salesTrend: 'Sales Trend',
+        details: 'Detailed Data'
+      },
+      ka: {
+        title: 'გაყიდვების დეშბორდი',
+        subtitle: 'ინტერაქტიული ანალიტიკა ფილტრებით და დიაგრამებით',
+        upload: 'Excel ატვირთვა',
+        store: 'მაღაზია',
+        department: 'დეპარტამენტი',
+        section: 'სექცია',
+        date: 'თარიღი',
+        totalSales: 'ჯამური გაყიდვები',
+        stores: 'მაღაზიები',
+        avg: 'საშუალო გაყიდვა',
+        salesByStore: 'გაყიდვები მაღაზიების მიხედვით',
+        deptDistribution: 'დეპარტამენტების განაწილება',
+        salesTrend: 'გაყიდვების ტრენდი',
+        details: 'დეტალური მონაცემები'
+      }
+    };
+
+    let currentLanguage = 'en';
+    let darkMode = false;
+
+    let rawData = [];
+
+    const sampleData = [
+      { date: '2026-05-26', store: 'Store A', sale: 208686, department: 'CG', section: 'Dry Food' },
+      { date: '2026-05-25', store: 'Store B', sale: 150837, department: 'Non Food', section: 'Total Non Food' },
+      { date: '2026-05-24', store: 'Store C', sale: 232496, department: 'MKT', section: 'Total MKT' },
+      { date: '2026-05-23', store: 'Store D', sale: 234219, department: 'CG', section: 'Dry Food' },
+      { date: '2026-05-22', store: 'Store A', sale: 178000, department: 'Fresh', section: 'Vegetables' },
+      { date: '2026-05-21', store: 'Store B', sale: 120000, department: 'CG', section: 'Beverages' },
+      { date: '2026-05-20', store: 'Store C', sale: 190000, department: 'Fresh', section: 'Bakery' }
+    ];
+
+    rawData = sampleData;
+
+    const storeFilter = document.getElementById('storeFilter');
+    const departmentFilter = document.getElementById('departmentFilter');
+    const sectionFilter = document.getElementById('sectionFilter');
+    const dateFilter = document.getElementById('dateFilter');
+
+    let storeChart;
+    let departmentChart;
+    let trendChart;
+
+    function applyTranslations() {
+      const t = translations[currentLanguage];
+
+      document.getElementById('dashboardTitle').textContent = t.title;
+      document.getElementById('dashboardSubtitle').textContent = t.subtitle;
+      document.getElementById('uploadText').textContent = t.upload;
+      document.getElementById('storeLabel').textContent = t.store;
+      document.getElementById('deptLabel').textContent = t.department;
+      document.getElementById('sectionLabel').textContent = t.section;
+      document.getElementById('dateLabel').textContent = t.date;
+      document.getElementById('salesText').textContent = t.totalSales;
+      document.getElementById('storesText').textContent = t.stores;
+      document.getElementById('avgText').textContent = t.avg;
+      document.getElementById('storeChartTitle').textContent = t.salesByStore;
+      document.getElementById('deptChartTitle').textContent = t.deptDistribution;
+      document.getElementById('trendChartTitle').textContent = t.salesTrend;
+      document.getElementById('tableTitle').textContent = t.details;
+    }
+
+    function populateFilters() {
+      const stores = [...new Set(rawData.map(d => d.store))];
+      const departments = [...new Set(rawData.map(d => d.department))];
+      const sections = [...new Set(rawData.map(d => d.section))];
+
+      populateSelect(storeFilter, stores);
+      populateSelect(departmentFilter, departments);
+      populateSelect(sectionFilter, sections);
+    }
+
+    function populateSelect(select, values) {
+      select.innerHTML = '<option value="all">All</option>';
+
+      values.forEach(v => {
+        const option = document.createElement('option');
+        option.value = v;
+        option.textContent = v;
+        select.appendChild(option);
+      });
+    }
+
+    function getFilteredData() {
+      return rawData.filter(item => {
+        const storeMatch = storeFilter.value === 'all' || item.store === storeFilter.value;
+        const deptMatch = departmentFilter.value === 'all' || item.department === departmentFilter.value;
+        const sectionMatch = sectionFilter.value === 'all' || item.section === sectionFilter.value;
+        const dateMatch = !dateFilter.value || item.date >= dateFilter.value;
+
+        return storeMatch && deptMatch && sectionMatch && dateMatch;
+      });
+    }
+
+    function updateKPIs(data) {
+      const totalSales = data.reduce((sum, item) => sum + Number(item.sale), 0);
+      const avgSale = data.length ? totalSales / data.length : 0;
+      const storeCount = new Set(data.map(d => d.store)).size;
+
+      document.getElementById('totalSales').textContent = totalSales.toLocaleString();
+      document.getElementById('avgSale').textContent = Math.round(avgSale).toLocaleString();
+      document.getElementById('storeCount').textContent = storeCount;
+    }
+
+    function updateTable(data) {
+      const tbody = document.getElementById('tableBody');
+      tbody.innerHTML = '';
+
+      data.forEach(item => {
+        const row = document.createElement('tr');
+        row.className = 'border-b hover:bg-gray-50 dark:hover:bg-gray-800';
+
+        row.innerHTML = `
+          <td class="p-2">${item.date}</td>
+          <td class="p-2">${item.store}</td>
+          <td class="p-2">${item.department}</td>
+          <td class="p-2">${item.section}</td>
+          <td class="p-2 text-right">${Number(item.sale).toLocaleString()}</td>
+        `;
+
+        tbody.appendChild(row);
+      });
+    }
+
+    function updateCharts(data) {
+
+      const storeSales = {};
+      const deptSales = {};
+      const trendSales = {};
+
+      data.forEach(item => {
+
+        storeSales[item.store] = (storeSales[item.store] || 0) + Number(item.sale);
+        deptSales[item.department] = (deptSales[item.department] || 0) + Number(item.sale);
+        trendSales[item.date] = (trendSales[item.date] || 0) + Number(item.sale);
+      });
+
+      if (storeChart) storeChart.destroy();
+      if (departmentChart) departmentChart.destroy();
+      if (trendChart) trendChart.destroy();
+
+      storeChart = new Chart(document.getElementById('storeChart'), {
+        type: 'bar',
+        data: {
+          labels: Object.keys(storeSales),
+          datasets: [{
+            label: 'Sales',
+            data: Object.values(storeSales),
+            borderWidth: 2,
+            borderRadius: 10
+          }]
+        },
+        options: {
+          responsive: true,
+          plugins: {
+            legend: { display: false }
+          }
+        }
+      });
+
+      departmentChart = new Chart(document.getElementById('departmentChart'), {
+        type: 'doughnut',
+        data: {
+          labels: Object.keys(deptSales),
+          datasets: [{
+            data: Object.values(deptSales)
+          }]
+        },
+        options: {
+          responsive: true
+        }
+      });
+
+      trendChart = new Chart(document.getElementById('trendChart'), {
+        type: 'line',
+        data: {
+          labels: Object.keys(trendSales),
+          datasets: [{
+            label: 'Sales Trend',
+            data: Object.values(trendSales),
+            tension: 0.4,
+            fill: false
+          }]
+        },
+        options: {
+          responsive: true
+        }
+      });
+    }
+
+    function refreshDashboard() {
+      const filtered = getFilteredData();
+
+      updateKPIs(filtered);
+      updateCharts(filtered);
+      updateTable(filtered);
+    }
+
+    [storeFilter, departmentFilter, sectionFilter, dateFilter].forEach(filter => {
+      filter.addEventListener('change', refreshDashboard);
+    });
+
+    document.getElementById('themeToggle').addEventListener('click', () => {
+      darkMode = !darkMode;
+
+      if (darkMode) {
+        document.body.classList.remove('bg-gray-100', 'text-gray-900');
+        document.body.classList.add('bg-gray-900', 'text-white');
+
+        document.querySelectorAll('.glass').forEach(el => {
+          el.classList.remove('bg-white');
+          el.classList.add('bg-gray-800');
+        });
+
+        document.getElementById('themeToggle').textContent = '☀️ Light';
+
+      } else {
+
+        document.body.classList.remove('bg-gray-900', 'text-white');
+        document.body.classList.add('bg-gray-100', 'text-gray-900');
+
+        document.querySelectorAll('.glass').forEach(el => {
+          el.classList.remove('bg-gray-800');
+          el.classList.add('bg-white');
+        });
+
+        document.getElementById('themeToggle').textContent = '🌙 Dark';
+      }
+    });
+
+    document.getElementById('langToggle').addEventListener('click', () => {
+      currentLanguage = currentLanguage === 'en' ? 'ka' : 'en';
+      applyTranslations();
+    });
+
+    document.getElementById('fileInput').addEventListener('change', (e) => {
+
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const reader = new FileReader();
+
+      reader.onload = function(event) {
+
+        const data = new Uint8Array(event.target.result);
+        const workbook = XLSX.read(data, { type: 'array' });
+
+        const sheetName = workbook.SheetNames[0];
+        const worksheet = workbook.Sheets[sheetName];
+
+        const json = XLSX.utils.sheet_to_json(worksheet, { header: 1 });
+
+        rawData = json
+          .slice(1)
+          .filter(r => r.length >= 6)
+          .map(row => ({
+            date: formatExcelDate(row[1]),
+            store: row[2],
+            sale: Number(row[3]) || 0,
+            department: row[4],
+            section: row[5]
+          }));
+
+        populateFilters();
+        refreshDashboard();
+      };
+
+      reader.readAsArrayBuffer(file);
+    });
+
+    function formatExcelDate(value) {
+
+      if (value instanceof Date) {
+        return value.toISOString().split('T')[0];
+      }
+
+      return value;
+    }
+
+    applyTranslations();
+    populateFilters();
+    refreshDashboard();
+
+  </script>
+</body>
+</html>
